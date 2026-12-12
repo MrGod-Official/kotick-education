@@ -1,11 +1,23 @@
+# Сервер Kotick Education: аккаунты учителей и учеников, классы, участники, задания и работы.
+# Статический сайт (site/) живёт отдельным сервисом и здесь не описан,
+# чтобы синхронизация blueprint не пересоздавала его.
+databases:
+  - name: kotick-education-db
+    plan: free
+    databaseName: kotick_education
+    user: kotick
+
 services:
   - type: web
-    name: kotick-education
-    runtime: static
+    name: kotick-education-server
+    runtime: node
     plan: free
-    buildCommand: ""
-    staticPublishPath: ./site
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: kotick-education-db
+          property: connectionString
