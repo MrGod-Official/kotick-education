@@ -41,6 +41,7 @@ export default function App() {
           {session && (
             <>
               <span className="font-bold text-purple-100">{session.name}</span>
+              <span className="text-xs px-2 py-1 rounded-lg bg-purple-500/20 text-purple-200">{session.role === 'teacher' ? 'учитель' : 'ученик'}</span>
               <button onClick={logout} className="p-2 rounded-xl hover:bg-purple-500/20 text-purple-200" title="Выйти">
                 <LogOut size={18} />
               </button>

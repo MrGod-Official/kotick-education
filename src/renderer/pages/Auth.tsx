@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { LogIn, UserPlus, Cat } from 'lucide-react';
+import { LogIn, UserPlus, GraduationCap, Backpack } from 'lucide-react';
 import { login, register, serverUrl, setServerUrl, type Session } from '../api';
 
-// Экран входа: те же аккаунты, что в лаунчере и на сервере друзей
+// Вход в Education: свои аккаунты учителя и ученика (хранятся на сервере Education)
 export default function Auth({ onLogin }: { onLogin: (s: Session) => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [role, setRole] = useState<'teacher' | 'student'>('teacher');
   const [name, setName] = useState('');
   const [pass, setPass] = useState('');
-  const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [showServer, setShowServer] = useState(false);
@@ -18,13 +18,15 @@ export default function Auth({ onLogin }: { onLogin: (s: Session) => void }) {
     setBusy(true); setErr(null);
     try {
       if (mode === 'register') {
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { setErr('Нужен e-mail для регистрации'); return; }
-        const r = await register(name.trim(), pass, email.trim());
+        const r = await register(name.trim(), pass, role);
         if (!r.ok) { setErr(r.error || 'Не удалось зарегистрироваться'); return; }
       }
       const r = await login(name.trim(), pass);
-      if (!r.ok || !r.token) { setErr(r.error === 'wrong-pass' ? 'Неверный пароль' : r.error === 'no-user' ? 'Такого аккаунта нет — зарегистрируйся' : r.error || 'Ошибка входа'); return; }
-      onLogin({ name: r.name || name.trim(), token: r.token });
+      if (!r.ok || !r.token) {
+        setErr(r.error === 'wrong-pass' ? 'Неверный пароль' : r.error === 'no-user' ? 'Такого аккаунта нет — зарегистрируйся' : r.error || 'Ошибка входа');
+        return;
+      }
+      onLogin({ name: r.name || name.trim(), token: r.token, role: (r.role as Session['role']) || role });
     } catch {
       setErr('Сервер недоступен — проверь интернет');
     } finally { setBusy(false); }
@@ -35,11 +37,11 @@ export default function Auth({ onLogin }: { onLogin: (s: Session) => void }) {
       <div className="w-full max-w-md rounded-3xl border border-line bg-panel/80 p-8 shadow-2xl">
         <div className="flex items-center gap-3 mb-6">
           <div className="grid place-items-center w-12 h-12 rounded-2xl bg-gradient-to-br from-purple-600 to-fuchsia-500">
-            <Cat size={26} />
+            <GraduationCap size={26} />
           </div>
           <div>
             <h1 className="text-2xl font-extrabold text-purple-50">Вход в классы</h1>
-            <p className="text-sm text-purple-300">Аккаунт лаунчера Kotick</p>
+            <p className="text-sm text-purple-300">Аккаунт Kotick Education</p>
           </div>
         </div>
 
@@ -55,18 +57,31 @@ export default function Auth({ onLogin }: { onLogin: (s: Session) => void }) {
           ))}
         </div>
 
+        {mode === 'register' && (
+          <div className="mb-4">
+            <div className="text-sm font-semibold text-purple-200 mb-2">Кто ты?</div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setRole('teacher')}
+                className={`flex items-center gap-2 px-3 py-3 rounded-2xl border font-bold text-sm ${role === 'teacher' ? 'border-purple-400 bg-purple-600/30 text-white' : 'border-line bg-night3 text-purple-200'}`}
+              >
+                <GraduationCap size={18} /> Учитель
+              </button>
+              <button
+                onClick={() => setRole('student')}
+                className={`flex items-center gap-2 px-3 py-3 rounded-2xl border font-bold text-sm ${role === 'student' ? 'border-purple-400 bg-purple-600/30 text-white' : 'border-line bg-night3 text-purple-200'}`}
+              >
+                <Backpack size={18} /> Ученик
+              </button>
+            </div>
+          </div>
+        )}
+
         <label className="block text-sm font-semibold text-purple-200 mb-1">Ник</label>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="например Bogdan" className="w-full mb-3 px-4 py-3 rounded-2xl bg-night3 border border-line text-purple-100 outline-none focus:border-purple-400" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="например kotick_teacher" className="w-full mb-3 px-4 py-3 rounded-2xl bg-night3 border border-line text-purple-100 outline-none focus:border-purple-400" />
 
         <label className="block text-sm font-semibold text-purple-200 mb-1">Пароль</label>
         <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void submit()} className="w-full mb-3 px-4 py-3 rounded-2xl bg-night3 border border-line text-purple-100 outline-none focus:border-purple-400" />
-
-        {mode === 'register' && (
-          <>
-            <label className="block text-sm font-semibold text-purple-200 mb-1">E-mail</label>
-            <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="for@example.com" className="w-full mb-3 px-4 py-3 rounded-2xl bg-night3 border border-line text-purple-100 outline-none focus:border-purple-400" />
-          </>
-        )}
 
         {err && <div className="mb-3 text-sm font-semibold text-red-300 bg-red-500/10 border border-red-500/40 rounded-xl px-3 py-2">{err}</div>}
 

@@ -56,8 +56,8 @@ export default function Classes({ session, onOpen }: { session: Session; onOpen:
 
       {err && <div className="mb-4 rounded-2xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-red-200 font-semibold">{err}</div>}
 
-      <div className="grid md:grid-cols-2 gap-4 mb-8">
-        <div className="rounded-3xl border border-line bg-panel/70 p-6">
+      <div className={`grid gap-4 mb-8 ${session.role === 'teacher' ? 'md:grid-cols-2' : ''}`}>
+        {session.role === 'teacher' && <div className="rounded-3xl border border-line bg-panel/70 p-6">
           <div className="flex items-center gap-2 font-extrabold text-purple-50 mb-3"><Plus size={18} /> Создать класс</div>
           <p className="text-sm text-purple-300 mb-3">Ты станешь учителем: получишь код, по которому ученики войдут в класс.</p>
           <input
@@ -69,7 +69,7 @@ export default function Classes({ session, onOpen }: { session: Session; onOpen:
           <button onClick={() => void onCreate()} disabled={busy} className="w-full py-3 rounded-2xl font-extrabold text-white bg-gradient-to-r from-purple-600 to-fuchsia-500 disabled:opacity-60">
             Создать класс
           </button>
-        </div>
+        </div>}
 
         <div className="rounded-3xl border border-line bg-panel/70 p-6">
           <div className="flex items-center gap-2 font-extrabold text-purple-50 mb-3"><KeyRound size={18} /> Войти по коду</div>
