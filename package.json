@@ -1,6 +1,6 @@
 {
   "name": "kotick-launcher-education",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "productName": "Kotick Launcher Education",
   "description": "Kotick Launcher Education — классы и программирование Minecraft на Java",
   "main": "dist/main/index.js",
@@ -14,11 +14,13 @@
     "dist": "npm run build && electron-builder"
   },
   "dependencies": {
+    "extract-zip": "^2.0.1",
     "lucide-react": "^0.454.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@types/node": "^22.7.5",
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
@@ -31,8 +33,7 @@
     "tailwindcss": "^3.4.14",
     "typescript": "^5.6.3",
     "vite": "^5.4.10",
-    "wait-on": "^8.0.1",
-    "@types/node": "^22.7.5"
+    "wait-on": "^8.0.1"
   },
   "build": {
     "appId": "com.kotick.education",

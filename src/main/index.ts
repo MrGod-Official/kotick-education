@@ -3,18 +3,23 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import child from 'node:child_process';
+import https from 'node:https';
 import { promisify } from 'node:util';
 
 const execFileP = promisify(child.execFile);
 const isDev = process.env.NODE_ENV === 'development';
 
 // Сервер Kotick: тот же, что у лаунчера (классы, аккаунты, работы)
-const SERVER = 'https://kotick-server.onrender.com';
+const SERVER = 'https://kotick-education-server.onrender.com';
 
 // =====================================================================
 // Поиск JDK: нужен javac, чтобы ученик запускал свой Java-код прямо в классе
 // =====================================================================
 type Jdk = { home: string; javac: string; java: string; version: number };
+
+// Темур JDK 21 для Windows x64: скачивается сам, если на компьютере нет javac
+const JDK_URL = 'https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse';
+const localJdkRoot = () => path.join(app.getPath('userData'), 'jdk');
 
 function jdkVersion(home: string): number {
   const m = /jdk-?(\d+)(?:\.(\d+))?/i.exec(path.basename(home));
@@ -43,6 +48,21 @@ function scanJdks(): Jdk[] {
     }
   }
   const out: Jdk[] = [];
+  // JDK, скачанный самим приложением, лежит в userData/jdk (в том числе распакованный)
+  try {
+    const local = localJdkRoot();
+    for (const e of fs.readdirSync(local, { withFileTypes: true })) {
+      if (!e.isDirectory()) continue;
+      const dir = path.join(local, e.name);
+      if (e.name === 'unpack') {
+        for (const sub of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (sub.isDirectory()) roots.push(path.join(dir, sub.name));
+        }
+      } else {
+        roots.push(dir);
+      }
+    }
+  } catch { /* ещё не скачан */ }
   for (const home of roots) {
     const javac = path.join(home, 'bin', 'javac.exe');
     const java = path.join(home, 'bin', 'java.exe');
@@ -55,15 +75,102 @@ function findJdk(): Jdk | null {
   return scanJdks()[0] ?? null;
 }
 
+// ---------------------------------------------------------------------
+// Автоматическая загрузка JDK: если javac на компьютере нет, приложение
+// само скачивает Temurin JDK 21 (~196 МБ) и распаковывает в свою папку.
+// ---------------------------------------------------------------------
+function downloadFile(url: string, dest: string, onProgress: (got: number, total: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const go = (u: string, depth = 0) => {
+      if (depth > 6) return reject(new Error('Слишком много перенаправлений'));
+      https.get(u, { headers: { 'User-Agent': 'KotickEducation' } }, (res) => {
+        const code = res.statusCode || 0;
+        if (code >= 300 && code < 400 && res.headers.location) {
+          res.resume();
+          return go(new URL(res.headers.location, u).toString(), depth + 1);
+        }
+        if (code !== 200) { res.resume(); return reject(new Error('Сервер загрузки ответил ' + code)); }
+        const total = Number(res.headers['content-length'] || 0);
+        let got = 0;
+        const out = fs.createWriteStream(dest);
+        res.on('data', (c: Buffer) => { got += c.length; onProgress(got, total); });
+        res.on('error', reject);
+        out.on('error', reject);
+        out.on('finish', () => out.close(() => resolve()));
+        res.pipe(out);
+      }).on('error', reject);
+    };
+    go(url);
+  });
+}
+
+// Распаковка zip силами самого приложения: внешние tar/PowerShell на кириллице
+// в пути (частый случай — русское имя пользователя) ломаются.
+async function unzip(zip: string, dir: string): Promise<void> {
+  fs.mkdirSync(dir, { recursive: true });
+  const extract = require('extract-zip') as (src: string, opts: { dir: string }) => Promise<void>;
+  await extract(zip, { dir });
+}
+function findExtractedJdk(dir: string): Jdk | null {
+  const stack = [dir];
+  while (stack.length) {
+    const d = stack.pop()!;
+    const javac = path.join(d, 'bin', 'javac.exe');
+    if (fs.existsSync(javac)) return { home: d, javac, java: path.join(d, 'bin', 'java.exe'), version: jdkVersion(d) };
+    try {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory()) stack.push(path.join(d, e.name));
+    } catch { /* нет доступа */ }
+  }
+  return null;
+}
+
+let downloading: Promise<Jdk> | null = null;
+
+// Возвращает JDK: установленный в системе или скачанный самим приложением
+async function ensureJdk(emit: (p: { percent: number; stage: string }) => void): Promise<Jdk> {
+  const found = findJdk();
+  if (found) return found;
+  if (downloading) return downloading;
+
+  downloading = (async () => {
+    const root = localJdkRoot();
+    fs.mkdirSync(root, { recursive: true });
+    const zip = path.join(root, 'temurin21.zip');
+    emit({ percent: 0, stage: 'Скачиваю Java 21 (JDK, около 196 МБ)' });
+    await downloadFile(JDK_URL, zip, (got, total) => {
+      emit({ percent: total ? Math.min(99, (got / total) * 100) : 0, stage: 'Скачиваю Java 21 (JDK)' });
+    });
+    emit({ percent: 100, stage: 'Распаковываю Java' });
+    const unpack = path.join(root, 'unpack');
+    fs.rmSync(unpack, { recursive: true, force: true });
+    await unzip(zip, unpack);
+    const jdk = findExtractedJdk(unpack);
+    fs.rmSync(zip, { force: true });
+    if (!jdk) throw new Error('Не удалось распаковать JDK');
+    emit({ percent: 100, stage: 'Java готова' });
+    return jdk;
+  })();
+
+  try {
+    return await downloading;
+  } finally {
+    downloading = null;
+  }
+}
 // Запуск присланного кода: компиляция javac и выполнение java с таймаутом.
 // Это учебная среда: ученик запускает свой собственный код у себя на компьютере.
-ipcMain.handle('edu:run', async (_e, a: { source?: string; stdin?: string }) => {
+ipcMain.handle('edu:run', async (e, a: { source?: string; stdin?: string }) => {
   const source = String(a?.source ?? '');
   if (!source.trim()) return { ok: false, error: 'Пустой файл — нечего запускать' };
   if (source.length > 200000) return { ok: false, error: 'Слишком большой файл (максимум 200 000 символов)' };
-  const jdk = findJdk();
+  const emit = (m: object) => { if (!e.sender.isDestroyed()) e.sender.send('edu:java-progress', m); };
+  let jdk = findJdk();
   if (!jdk) {
-    return { ok: false, error: 'Не найден JDK (javac). Установи JDK 21 с adoptium.net и перезапусти приложение.' };
+    try {
+      jdk = await ensureJdk((p) => emit(p));
+    } catch (err: any) {
+      return { ok: false, error: 'Не удалось скачать Java: ' + String(err?.message ?? err) };
+    }
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kotick-edu-'));
   try {
@@ -99,6 +206,17 @@ ipcMain.handle('edu:run', async (_e, a: { source?: string; stdin?: string }) => 
   }
 });
 
+// Скачать JDK заранее (кнопка «Подготовить Java») и вернуть его версию
+ipcMain.handle('edu:ensureJava', async (e) => {
+  const emit = (p: object) => { if (!e.sender.isDestroyed()) e.sender.send('edu:java-progress', p); };
+  const had = !!findJdk();
+  try {
+    const jdk = await ensureJdk((p) => emit(p));
+    return { ok: true, version: jdk.version, home: jdk.home, downloaded: !had };
+  } catch (err: any) {
+    return { ok: false, error: String(err?.message ?? err) };
+  }
+});
 ipcMain.handle('edu:java', () => {
   const jdk = findJdk();
   return jdk ? { ok: true, home: jdk.home, version: jdk.version } : { ok: false };

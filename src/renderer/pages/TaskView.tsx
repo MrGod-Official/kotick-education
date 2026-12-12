@@ -14,7 +14,18 @@ export default function TaskView({ session, code, task, saved, onClose }: {
   const [passed, setPassed] = useState(!!saved?.ok);
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [java, setJava] = useState<{ ok: boolean; version?: number; home?: string } | null>(null);
+  const [javaProg, setJavaProg] = useState<{ percent: number; stage: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+
+  useEffect(() => window.kotickEdu?.onJavaProgress((p) => setJavaProg(p)), []);
+
+  const prepareJava = async () => {
+    setNote(null);
+    const r = await window.kotickEdu?.ensureJava();
+    setJavaProg(null);
+    if (r?.ok) { setJava({ ok: true, version: r.version }); setNote('Java готова — можно запускать программу.'); }
+    else setNote(r?.error || 'Не удалось скачать Java');
+  };
 
   useEffect(() => {
     window.kotickEdu?.java().then(setJava).catch(() => setJava({ ok: false }));
@@ -105,8 +116,11 @@ export default function TaskView({ session, code, task, saved, onClose }: {
       {java && !java.ok && (
         <div className="mb-4 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-amber-200 text-sm flex items-start gap-2">
           <MonitorDown size={18} className="mt-0.5 shrink-0" />
-          <div>
-            JDK не найден — программа не запустится. Установи <b>JDK 21</b> с adoptium.net и перезапусти Education.
+          <div className="flex-1">
+            JDK не найден — при первом запуске скачаю <b>Java 21</b> автоматически (около 196 МБ). Можно скачать заранее:
+            <button onClick={() => void prepareJava()} className="ml-2 px-3 py-1 rounded-lg bg-amber-400/20 border border-amber-400/40 font-bold hover:bg-amber-400/30">
+              Скачать Java
+            </button>
           </div>
         </div>
       )}
@@ -152,6 +166,14 @@ export default function TaskView({ session, code, task, saved, onClose }: {
         <div className="space-y-4">
           <div className="rounded-3xl border border-line bg-panel/70 p-4 min-h-[180px]">
             <div className="text-xs font-bold text-purple-300 mb-2">Результат</div>
+            {javaProg && (
+              <div className="mb-3">
+                <div className="text-sm text-purple-200 mb-1">{javaProg.stage} · {Math.round(javaProg.percent)}%</div>
+                <div className="h-2 rounded-full bg-night3 overflow-hidden">
+                  <div className="h-full bg-gradient-to-r from-purple-500 to-fuchsia-400" style={{ width: javaProg.percent + "%" }} />
+                </div>
+              </div>
+            )}
             {!result ? (
               <div className="text-sm text-purple-400">Нажми «Запустить» — сюда попадёт вывод программы и ошибки компиляции.</div>
             ) : result.ok ? (
