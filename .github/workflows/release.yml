@@ -1,0 +1,56 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Версия из тега
+        shell: pwsh
+        run: |
+          $v = '${{ github.ref_name }}'.TrimStart('v')
+          npm version $v --no-git-tag-version --allow-same-version
+
+      - name: Установка и сборка
+        run: |
+          npm install
+          npm run build
+
+      - name: Установщик
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Файл релиза
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem "release/*.exe" | Where-Object { $_.Name -like "Kotick-Education-Setup-*.exe" } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $setup) { Write-Error "Установщик не найден"; exit 1 }
+          Copy-Item $setup.FullName "Kotick-Education-Setup.exe"
+
+      - name: Публикация
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Kotick-Education-Setup.exe
+          body: |
+            ## 🐱 Kotick Launcher Education ${{ github.ref_name }}
+
+            ### 📥 Скачать установщик
+            [⬇️ Kotick-Education-Setup.exe](https://github.com/MrGod-Official/kotick-education/releases/download/${{ github.ref_name }}/Kotick-Education-Setup.exe)
+
+            ### 📋 Что нужно
+            - Windows 10/11 (64-bit)
+            - JDK 17 или новее для запуска Java-заданий
+
+            Учитель создаёт класс и даёт код ученикам — прогресс виден в кабинете класса.

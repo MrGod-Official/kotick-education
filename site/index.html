@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kotick Launcher Education — классы и программирование Minecraft на Java</title>
+<meta name="description" content="Образовательный лаунчер: учитель создаёт класс, ученики пишут Java-код для Minecraft, сдают задания и видят прогресс." />
+<style>
+  :root{--bg:#120a2b;--panel:#1e1238;--line:rgba(168,85,247,.28);--purple:#a855f7;--fuchsia:#e879f9;--text:#f3e8ff;--muted:#c4b5fd;--green:#34d399}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 700px at 80% -10%,rgba(168,85,247,.25),transparent 60%),radial-gradient(900px 600px at 0% 110%,rgba(236,72,153,.18),transparent 60%),var(--bg);color:var(--text);font-family:'Segoe UI',Inter,system-ui,sans-serif;line-height:1.55}
+  a{color:inherit}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 20px 64px}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:56px}
+  .logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#7c3aed,#e879f9);display:grid;place-items:center;font-size:22px;box-shadow:0 0 24px rgba(168,85,247,.45)}
+  header b{font-size:18px}
+  header small{display:block;color:var(--muted);font-weight:400}
+  .hero{display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:center}
+  .badge{display:inline-flex;align-items:center;gap:8px;background:rgba(168,85,247,.16);border:1px solid rgba(168,85,247,.45);color:#e9d5ff;border-radius:999px;padding:7px 16px;font-size:.86rem;font-weight:700;margin-bottom:18px}
+  .badge i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green)}
+  h1{font-size:clamp(2rem,4vw,3.1rem);line-height:1.12;margin:0 0 16px;letter-spacing:-.02em}
+  h1 span{background:linear-gradient(90deg,#a855f7,#e879f9);-webkit-background-clip:text;background-clip:text;color:transparent}
+  p.lead{color:var(--muted);font-size:1.08rem;margin:0 0 26px;max-width:34rem}
+  .cta{display:flex;gap:12px;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;gap:10px;padding:15px 26px;border-radius:16px;font-weight:800;text-decoration:none;transition:.2s}
+  .btn-main{background:linear-gradient(90deg,#7c3aed,#d946ef);color:#fff;box-shadow:0 0 24px rgba(168,85,247,.45)}
+  .btn-main:hover{transform:translateY(-1px);box-shadow:0 0 32px rgba(168,85,247,.6)}
+  .btn-ghost{border:1px solid var(--line);background:rgba(30,18,56,.7);color:var(--text)}
+  .card{background:rgba(30,18,56,.75);border:1px solid var(--line);border-radius:22px;padding:22px}
+  .card h3{margin:0 0 10px;font-size:1.05rem}
+  .card p{margin:0;color:var(--muted);font-size:.95rem}
+  .mock{display:flex;flex-direction:column;gap:10px}
+  .row{display:flex;align-items:center;gap:10px;background:#221440;border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:.9rem}
+  .dot{width:22px;height:22px;border-radius:8px;background:rgba(168,85,247,.35);display:grid;place-items:center;font-size:12px}
+  .ok{margin-left:auto;color:var(--green);font-weight:700;font-size:.8rem}
+  .code{font-family:Consolas,monospace;font-size:.82rem;color:#d8b4fe;background:#160c30;border:1px solid var(--line);border-radius:14px;padding:12px;white-space:pre;overflow:auto}
+  section{margin-top:64px}
+  h2{font-size:1.6rem;margin:0 0 18px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .step{background:rgba(30,18,56,.6);border:1px solid var(--line);border-radius:18px;padding:18px}
+  .step b{display:block;margin-bottom:6px}
+  .step span{color:var(--muted);font-size:.94rem}
+  .num{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:10px;background:rgba(168,85,247,.25);font-weight:800;margin-bottom:10px}
+  footer{margin-top:64px;color:var(--muted);font-size:.9rem;border-top:1px solid var(--line);padding-top:20px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  @media(max-width:860px){.hero{grid-template-columns:1fr}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">🐱</div>
+    <div><b>Kotick Education</b><small>классы и программирование Minecraft на Java</small></div>
+  </header>
+
+  <div class="hero">
+    <div>
+      <div class="badge"><i></i> v0.1.0 · классы, Java и команды Minecraft</div>
+      <h1>Учимся программировать <span>внутри Minecraft</span></h1>
+      <p class="lead">Учитель создаёт класс и даёт код — ученики заходят с того же аккаунта, что в лаунчере, пишут Java-код, запускают его и сдают задания. Прогресс класса виден учителю сразу.</p>
+      <div class="cta">
+        <a class="btn btn-main" href="https://github.com/MrGod-Official/kotick-education/releases/latest/download/Kotick-Education-Setup.exe">⬇️ Скачать для Windows</a>
+        <a class="btn btn-ghost" href="https://github.com/MrGod-Official/kotick-education">Исходный код</a>
+      </div>
+      <p style="color:var(--muted);font-size:.85rem;margin-top:14px">Windows 10/11 · для запуска кода нужен JDK 17+ (проверяется автоматически)</p>
+    </div>
+
+    <div class="mock">
+      <div class="card" style="padding:14px 16px">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><b>7Б информатика</b><span style="margin-left:auto;font-family:monospace;color:#e879f9">K5375</span></div>
+        <div class="row"><span class="dot">1</span> Привет, Minecraft! <span class="ok">сдано</span></div>
+        <div class="row"><span class="dot">2</span> Фундамент 4×4 <span class="ok">сдано</span></div>
+        <div class="row"><span class="dot">3</span> Метод и переменные <span style="margin-left:auto;color:#c4b5fd;font-size:.8rem">решается</span></div>
+      </div>
+      <div class="code">public class Main {
+  public static void main(String[] args) {
+    for (int x = 0; x &lt; 4; x++) {
+      System.out.println("setblock " + x + " 0 0 minecraft:stone");
+    }
+  }
+}</div>
+    </div>
+  </div>
+
+  <section>
+    <h2>Как это работает</h2>
+    <div class="grid">
+      <div class="step"><div class="num">1</div><b>Учитель создаёт класс</b><span>Получает код из пяти символов и передаёт его ученикам.</span></div>
+      <div class="step"><div class="num">2</div><b>Ученик пишет код</b><span>Редактор Java прямо в приложении: запуск, ошибки компиляции, вывод программы.</span></div>
+      <div class="step"><div class="num">3</div><b>Программа строит в Minecraft</b><span>Команды setblock проверяются, показывается превью площадки и экспорт в .mcfunction.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Что внутри</h2>
+    <div class="grid">
+      <div class="card"><h3>Java без настройки</h3><p>Приложение само находит JDK, компилирует файл и запускает программу с таймаутом.</p></div>
+      <div class="card"><h3>Прогресс класса</h3><p>Учитель видит, кто какие задания сдал; работы хранятся на сервере Kotick.</p></div>
+      <div class="card"><h3>Задания в один клик</h3><p>Готовые шаблоны: вывод строки, фундамент 4×4, башня, методы и переменные.</p></div>
+    </div>
+  </section>
+
+  <footer>
+    <span>© Kotick · Kotick Launcher Education</span>
+    <span><a href="https://kotick-launcher.duckdns.org/">Лаунчер</a> · <a href="https://github.com/MrGod-Official/kotick-education">GitHub</a></span>
+  </footer>
+</div>
+</body>
+</html>

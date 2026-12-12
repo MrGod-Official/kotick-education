@@ -1,0 +1,178 @@
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Play, Save, Download, CheckCircle2, XCircle, MonitorDown } from 'lucide-react';
+import { saveWork, type Session, type Task, type WorkInfo } from '../api';
+import WorldPreview, { parseCommands, type Block } from '../components/WorldPreview';
+
+interface RunResult { ok: boolean; output?: string; error?: string; compile?: string; exit?: number | null; timedOut?: boolean }
+
+export default function TaskView({ session, code, task, saved, onClose }: {
+  session: Session; code: string; task: Task; saved: WorkInfo | null; onClose: () => void;
+}) {
+  const [source, setSource] = useState(saved?.code || task.starter || '');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<RunResult | null>(null);
+  const [passed, setPassed] = useState(!!saved?.ok);
+  const [blocks, setBlocks] = useState<Block[]>([]);
+  const [java, setJava] = useState<{ ok: boolean; version?: number; home?: string } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.kotickEdu?.java().then(setJava).catch(() => setJava({ ok: false }));
+    if (saved?.code) setSource(saved.code);
+  }, [task.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!result?.ok) return;
+    const out = (result.output || '') + (result.error || '');
+    if (task.kind === 'build') setBlocks(parseCommands(result.output || '').blocks);
+    else setBlocks([]);
+    void out;
+  }, [result, task.kind]);
+
+  const check = (r: RunResult): boolean => {
+    if (!r.ok) return false;
+    const out = ((r.output || '') + (r.error || '')).trim();
+    if (task.kind === 'build') {
+      const { blocks, bad } = parseCommands(r.output || '');
+      if (bad.length) { setNote(`Строки, которые не являются командами setblock: ${bad.slice(0, 3).join(' | ')}`); return false; }
+      const need = Number(task.expected) || 1;
+      if (blocks.length < need) { setNote(`Команд setblock: ${blocks.length}, нужно минимум ${need}`); return false; }
+      return true;
+    }
+    const expected = (task.expected || '').trim();
+    if (!expected) return true;
+    const ok = out.includes(expected);
+    if (!ok) setNote(`В выводе нет «${expected}». Проверь текст: регистр и пробелы важны.`);
+    return ok;
+  };
+
+  const run = async () => {
+    setBusy(true); setNote(null);
+    try {
+      const r = await window.kotickEdu?.run(source);
+      if (!r) { setResult({ ok: false, error: 'Запуск доступен только в приложении Education' }); return; }
+      setResult(r);
+      const good = check(r);
+      setPassed(good);
+      if (good && !saved?.ok) {
+        await saveWork(session, code, task.id, source, true);
+        setNote('Задание засчитано — работа сохранена для учителя.');
+      }
+    } catch {
+      setResult({ ok: false, error: 'Не удалось запустить код' });
+    } finally { setBusy(false); }
+  };
+
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await saveWork(session, code, task.id, source, passed);
+      setNote(passed ? 'Работа сдана учителю.' : 'Черновик сохранён. Запусти и проверь программу, чтобы засчитать задание.');
+    } finally { setBusy(false); }
+  };
+
+  const exportFn = async () => {
+    const lines = (result?.output || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l) => (l.startsWith('/') ? l.slice(1) : l));
+    if (!lines.length) { setNote('Сначала запусти программу — она должна напечатать команды setblock.'); return; }
+    try {
+      const r = await window.kotickEdu?.saveMcfunction(lines.join('\n') + '\n', task.title);
+      if (r?.ok) setNote(`Функция сохранена: ${r.path}. Положи её в датапак: data/kotick/functions/build.mcfunction`);
+    } catch { setNote('Не удалось сохранить файл'); }
+  };
+
+  const compileErrors = result && !result.ok ? result.compile || result.error || 'Не удалось скомпилировать' : '';
+  const outText = result?.ok ? result.output || '' : '';
+  const errText = result?.ok ? result.error || '' : '';
+
+  return (
+    <div className="max-w-6xl mx-auto p-8">
+      <button onClick={onClose} className="mb-4 inline-flex items-center gap-2 text-purple-300 hover:text-purple-100"><ArrowLeft size={16} /> к заданиям</button>
+
+      <div className="flex flex-wrap items-start gap-4 mb-4">
+        <div className="flex-1 min-w-[260px]">
+          <h1 className="text-2xl font-extrabold text-purple-50">{task.title}</h1>
+          <p className="text-sm text-purple-300 mt-1">{task.desc}</p>
+        </div>
+        <div className={`px-3 py-2 rounded-xl text-sm font-bold border ${passed ? 'text-green-300 border-green-500/40 bg-green-500/10' : 'text-purple-300 border-line bg-night3'}`}>
+          {passed ? 'Засчитано' : 'Не сдано'}
+        </div>
+      </div>
+
+      {java && !java.ok && (
+        <div className="mb-4 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-amber-200 text-sm flex items-start gap-2">
+          <MonitorDown size={18} className="mt-0.5 shrink-0" />
+          <div>
+            JDK не найден — программа не запустится. Установи <b>JDK 21</b> с adoptium.net и перезапусти Education.
+          </div>
+        </div>
+      )}
+
+      <div className="grid lg:grid-cols-2 gap-4">
+        <div className="rounded-3xl border border-line bg-panel/70 overflow-hidden">
+          <div className="px-4 py-2 text-xs font-bold text-purple-300 bg-night3 border-b border-line flex justify-between">
+            <span>Main.java</span>
+            {java?.ok && <span className="text-purple-400">JDK {java.version || ''}</span>}
+          </div>
+          <textarea
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+            spellCheck={false}
+            onKeyDown={(e) => {
+              if (e.key === 'Tab') {
+                e.preventDefault();
+                const el = e.currentTarget;
+                const s = el.selectionStart;
+                setSource(source.slice(0, s) + '    ' + source.slice(el.selectionEnd));
+                requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = s + 4; });
+              }
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void run(); }
+            }}
+            className="code-area w-full h-[420px] p-4 bg-night3/60 text-purple-50 outline-none resize-none"
+          />
+          <div className="flex flex-wrap gap-2 p-3 border-t border-line bg-night3/40">
+            <button onClick={() => void run()} disabled={busy} className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-500 text-white font-extrabold inline-flex items-center gap-2 disabled:opacity-60">
+              <Play size={16} /> Запустить
+            </button>
+            <button onClick={() => void submit()} disabled={busy} className="px-4 py-2 rounded-xl bg-night3 border border-line text-purple-100 font-bold inline-flex items-center gap-2">
+              <Save size={16} /> Сохранить / сдать
+            </button>
+            {task.kind === 'build' && (
+              <button onClick={() => void exportFn()} className="px-4 py-2 rounded-xl bg-night3 border border-line text-purple-100 font-bold inline-flex items-center gap-2">
+                <Download size={16} /> .mcfunction
+              </button>
+            )}
+            <span className="ml-auto self-center text-xs text-purple-400">Ctrl+Enter — запуск</span>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <div className="rounded-3xl border border-line bg-panel/70 p-4 min-h-[180px]">
+            <div className="text-xs font-bold text-purple-300 mb-2">Результат</div>
+            {!result ? (
+              <div className="text-sm text-purple-400">Нажми «Запустить» — сюда попадёт вывод программы и ошибки компиляции.</div>
+            ) : result.ok ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 text-sm font-bold text-green-300"><CheckCircle2 size={16} /> программа выполнилась</div>
+                {outText && <pre className="code-area whitespace-pre-wrap text-green-100 bg-black/30 rounded-xl p-3 max-h-48 overflow-auto">{outText}</pre>}
+                {errText && <pre className="code-area whitespace-pre-wrap text-red-200 bg-red-900/20 rounded-xl p-3 max-h-40 overflow-auto">{errText}</pre>}
+                {result.timedOut && <div className="text-amber-300 text-sm">Программа работала слишком долго и была остановлена (15 секунд).</div>}
+              </div>
+            ) : (
+              <div>
+                <div className="flex items-center gap-2 text-sm font-bold text-red-300 mb-2"><XCircle size={16} /> не удалось выполнить</div>
+                <pre className="code-area whitespace-pre-wrap text-red-200 bg-red-900/20 rounded-xl p-3 max-h-64 overflow-auto">{compileErrors}</pre>
+              </div>
+            )}
+            {note && <div className="mt-3 text-sm font-semibold text-fuchsia-200">{note}</div>}
+          </div>
+
+          {task.kind === 'build' && blocks.length > 0 && <WorldPreview blocks={blocks} />}
+        </div>
+      </div>
+    </div>
+  );
+}

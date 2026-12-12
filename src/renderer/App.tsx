@@ -1,0 +1,65 @@
+import { useEffect, useState } from 'react';
+import { LogOut, Server, Cat } from 'lucide-react';
+import { initServer, loadSession, saveSession, serverUrl, type Session } from './api';
+import Auth from './pages/Auth';
+import Classes from './pages/Classes';
+import Classroom from './pages/Classroom';
+
+type View = { page: 'classes' } | { page: 'class'; code: string };
+
+export default function App() {
+  const [session, setSession] = useState<Session | null>(() => loadSession());
+  const [view, setView] = useState<View>({ page: 'classes' });
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    void initServer().finally(() => setReady(true));
+  }, []);
+
+  const logout = () => {
+    saveSession(null);
+    setSession(null);
+    setView({ page: 'classes' });
+  };
+
+  return (
+    <div className="h-full flex flex-col">
+      <header className="flex items-center gap-4 px-6 py-3 border-b border-line bg-night/70 backdrop-blur">
+        <div className="flex items-center gap-3">
+          <div className="grid place-items-center w-10 h-10 rounded-2xl bg-gradient-to-br from-purple-600 to-fuchsia-500 shadow-[0_0_18px_rgba(168,85,247,0.5)]">
+            <Cat size={22} />
+          </div>
+          <div>
+            <div className="font-extrabold text-purple-50 leading-tight">Kotick Launcher Education</div>
+            <div className="text-xs text-purple-300">Классы и программирование Minecraft на Java</div>
+          </div>
+        </div>
+        <div className="ml-auto flex items-center gap-3 text-sm">
+          <span className="hidden md:inline-flex items-center gap-1 text-purple-300" title={serverUrl()}>
+            <Server size={14} /> сервер
+          </span>
+          {session && (
+            <>
+              <span className="font-bold text-purple-100">{session.name}</span>
+              <button onClick={logout} className="p-2 rounded-xl hover:bg-purple-500/20 text-purple-200" title="Выйти">
+                <LogOut size={18} />
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+
+      <main className="flex-1 min-h-0 overflow-y-auto">
+        {!ready ? (
+          <div className="h-full grid place-items-center text-purple-300">Подключаюсь к серверу…</div>
+        ) : !session ? (
+          <Auth onLogin={(s) => { saveSession(s); setSession(s); }} />
+        ) : view.page === 'classes' ? (
+          <Classes session={session} onOpen={(code) => setView({ page: 'class', code })} />
+        ) : (
+          <Classroom session={session} code={view.code} onBack={() => setView({ page: 'classes' })} />
+        )}
+      </main>
+    </div>
+  );
+}
