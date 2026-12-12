@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: kotick-education
+    runtime: static
+    plan: free
+    buildCommand: ""
+    staticPublishPath: ./site
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
