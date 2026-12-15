@@ -1,25 +1,29 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, KeyRound, Users, BookOpen, Crown, RefreshCw } from 'lucide-react';
-import { createClass, joinClass, listClasses, type ClassCard, type Session } from '../api';
+import { cacheGet, cacheSet, createClass, joinClass, listClasses, type ClassCard, type Session } from '../api';
 
 export default function Classes({ session, onOpen }: { session: Session; onOpen: (code: string) => void }) {
-  const [items, setItems] = useState<ClassCard[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `classes:${session.name}`;
+  const [items, setItems] = useState<ClassCard[]>(() => cacheGet<ClassCard[]>(cacheKey) || []);
+  const [loading, setLoading] = useState(() => !cacheGet<ClassCard[]>(cacheKey));
   const [err, setErr] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const refresh = useCallback(async () => {
-    setLoading(true); setErr(null);
+  const refresh = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    setErr(null);
     try {
       const r = await listClasses(session);
       if (!r.ok) { setErr(r.error || 'Не удалось загрузить классы'); return; }
-      setItems(r.classes || []);
+      const list = r.classes || [];
+      setItems(list);
+      cacheSet(cacheKey, list);
     } catch { setErr('Сервер недоступен'); } finally { setLoading(false); }
-  }, [session]);
+  }, [session, cacheKey]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { void refresh(true); }, [refresh]);
 
   const onCreate = async () => {
     if (!title.trim()) { setErr('Назови класс, например «7Б информатика»'); return; }
@@ -28,7 +32,7 @@ export default function Classes({ session, onOpen }: { session: Session; onOpen:
       const r = await createClass(session, title.trim());
       if (!r.ok || !r.code) { setErr(r.error || 'Не удалось создать класс'); return; }
       setTitle('');
-      await refresh();
+      await refresh(true);
       onOpen(r.code);
     } catch { setErr('Сервер недоступен'); } finally { setBusy(false); }
   };
@@ -49,7 +53,7 @@ export default function Classes({ session, onOpen }: { session: Session; onOpen:
     <div className="max-w-6xl mx-auto p-8">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-3xl font-extrabold text-purple-50">Мои классы</h1>
-        <button onClick={() => void refresh()} className="px-4 py-2 rounded-xl bg-night3 border border-line text-purple-200 font-semibold flex items-center gap-2 hover:bg-purple-500/15">
+        <button onClick={() => void refresh(false)} className="px-4 py-2 rounded-xl bg-night3 border border-line text-purple-200 font-semibold flex items-center gap-2 hover:bg-purple-500/15">
           <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Обновить
         </button>
       </div>
@@ -109,6 +113,7 @@ export default function Classes({ session, onOpen }: { session: Session; onOpen:
               <div className="flex items-center gap-4 text-sm text-purple-300">
                 <span className="inline-flex items-center gap-1"><Users size={14} /> {c.members}</span>
                 <span className="inline-flex items-center gap-1"><BookOpen size={14} /> {c.tasks} заданий</span>
+                {c.packs ? <span className="text-fuchsia-300">· {c.packs} домашки</span> : null}
               </div>
             </button>
           ))}

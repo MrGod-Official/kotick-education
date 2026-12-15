@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import child from 'node:child_process';
+import crypto from 'node:crypto';
 import https from 'node:https';
 import { promisify } from 'node:util';
 
@@ -159,6 +160,31 @@ async function ensureJdk(emit: (p: { percent: number; stage: string }) => void):
 }
 // Запуск присланного кода: компиляция javac и выполнение java с таймаутом.
 // Это учебная среда: ученик запускает свой собственный код у себя на компьютере.
+// Скомпилированные классы кэшируются по хешу исходника — повторный запуск того же кода
+// не ждёт javac (обычно это больше половины времени запуска).
+const classCacheRoot = () => path.join(app.getPath('userData'), 'class-cache');
+
+function copyDir(src: string, dst: string) {
+  fs.mkdirSync(dst, { recursive: true });
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, e.name);
+    const d = path.join(dst, e.name);
+    if (e.isDirectory()) copyDir(s, d);
+    else fs.copyFileSync(s, d);
+  }
+}
+
+function pruneClassCache() {
+  try {
+    const root = classCacheRoot();
+    const items = fs.readdirSync(root, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => ({ p: path.join(root, e.name), t: fs.statSync(path.join(root, e.name)).mtimeMs }))
+      .sort((a, b) => b.t - a.t);
+    for (const it of items.slice(200)) fs.rmSync(it.p, { recursive: true, force: true });
+  } catch { /* кэш не критичен */ }
+}
+
 ipcMain.handle('edu:run', async (e, a: { source?: string; stdin?: string }) => {
   const source = String(a?.source ?? '');
   if (!source.trim()) return { ok: false, error: 'Пустой файл — нечего запускать' };
@@ -172,17 +198,31 @@ ipcMain.handle('edu:run', async (e, a: { source?: string; stdin?: string }) => {
       return { ok: false, error: 'Не удалось скачать Java: ' + String(err?.message ?? err) };
     }
   }
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kotick-edu-'));
-  try {
-    fs.writeFileSync(path.join(dir, 'Main.java'), source, 'utf8');
+  const hash = crypto.createHash('sha1').update(source).digest('hex').slice(0, 20);
+  const cacheDir = path.join(classCacheRoot(), hash);
+  if (!fs.existsSync(path.join(cacheDir, 'Main.class'))) {
+    const build = fs.mkdtempSync(path.join(os.tmpdir(), 'kotick-edu-build-'));
     try {
-      await execFileP(jdk.javac, ['-encoding', 'UTF-8', '-d', 'out', 'Main.java'], { cwd: dir, timeout: 60000, windowsHide: true });
-    } catch (e: any) {
-      const text = String(e?.stderr || e?.stdout || e?.message || 'Ошибка компиляции');
-      return { ok: false, compile: text.slice(0, 8000) };
+      fs.writeFileSync(path.join(build, 'Main.java'), source, 'utf8');
+      try {
+        await execFileP(jdk.javac, ['-encoding', 'UTF-8', '-d', 'out', 'Main.java'], { cwd: build, timeout: 60000, windowsHide: true });
+      } catch (err: any) {
+        const text = String(err?.stderr || err?.stdout || err?.message || 'Ошибка компиляции');
+        return { ok: false, compile: text.slice(0, 8000) };
+      }
+      fs.mkdirSync(cacheDir, { recursive: true });
+      copyDir(path.join(build, 'out'), cacheDir);
+      pruneClassCache();
+    } catch (err: any) {
+      return { ok: false, error: String(err?.message ?? 'Не удалось скомпилировать') };
+    } finally {
+      try { fs.rmSync(build, { recursive: true, force: true }); } catch { /* временная папка */ }
     }
+  }
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kotick-edu-run-'));
+  try {
     const res: { code: number | null; out: string; err: string } = await new Promise((resolve) => {
-      const p = child.spawn(jdk.java, ['-Dfile.encoding=UTF-8', '-cp', 'out', 'Main'], { cwd: dir, windowsHide: true });
+      const p = child.spawn(jdk.java, ['-Dfile.encoding=UTF-8', '-XX:TieredStopAtLevel=1', '-cp', cacheDir, 'Main'], { cwd: workDir, windowsHide: true });
       let out = '';
       let err = '';
       p.stdout.on('data', (d) => { out += d; });
@@ -199,10 +239,10 @@ ipcMain.handle('edu:run', async (e, a: { source?: string; stdin?: string }) => {
       exit: res.code,
       timedOut: res.code === null,
     };
-  } catch (e: any) {
-    return { ok: false, error: String(e?.message ?? 'Не удалось запустить код') };
+  } catch (err: any) {
+    return { ok: false, error: String(err?.message ?? 'Не удалось запустить код') };
   } finally {
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* временная папка */ }
+    try { fs.rmSync(workDir, { recursive: true, force: true }); } catch { /* временная папка */ }
   }
 });
 

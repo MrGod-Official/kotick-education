@@ -6,9 +6,11 @@ const crypto = require('crypto');
 const { createStorage } = require('./storage');
 
 const PORT = Number(process.env.PORT) || 8080;
+const VERSION = '0.4.0';
 const NAME = /^[A-Za-z0-9_]{3,16}$/;
 const ROLE = new Set(['teacher', 'student']);
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_TASKS = 200;
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -93,13 +95,59 @@ const isTeacherOf = (klass, key) => !!klass && Array.isArray(klass.teachers) && 
 const isMemberOf = (klass, key) => !!klass && (isTeacherOf(klass, key) || (klass.members || []).includes(key));
 const classWorks = (code) => (db.works[code] ||= {});
 
+// Задание в едином виде: старые задания без новых полей получают значения по умолчанию
+function normalizeTask(t) {
+  return {
+    id: t.id,
+    title: t.title,
+    desc: t.desc,
+    kind: t.kind === 'build' ? 'build' : 'java',
+    starter: t.starter || '',
+    expected: t.expected || '',
+    pack: t.pack || '',
+    dueAt: Math.max(0, Number(t.dueAt) || 0),
+    points: Math.min(100, Math.max(1, Number(t.points) || 10)),
+    level: Math.min(3, Math.max(1, Number(t.level) || 1)),
+    hint: t.hint || '',
+  };
+}
+
+function makeTask(t) {
+  return normalizeTask({
+    id: crypto.randomBytes(4).toString('hex'),
+    title: trim(t.title, 80).trim() || 'Задание',
+    desc: trim(t.desc, 2000),
+    kind: t.kind === 'build' ? 'build' : 'java',
+    starter: trim(t.starter, 4000),
+    expected: trim(t.expected, 500),
+    pack: trim(t.pack, 80).trim(),
+    dueAt: Number(t.dueAt) || 0,
+    points: Number(t.points) || 10,
+    level: Number(t.level) || 1,
+    hint: trim(t.hint, 400),
+    created: now(),
+  });
+}
+
+// Сумма баллов за засчитанные задания
+function pointsOf(klass, works) {
+  let sum = 0;
+  for (const t of klass.tasks || []) {
+    const w = works && works[t.id];
+    if (w && w.ok) sum += normalizeTask(t).points;
+  }
+  return sum;
+}
+
 function classCard(klass, key) {
+  const packs = new Set((klass.tasks || []).map((t) => t.pack || '').filter(Boolean));
   return {
     code: klass.code,
     title: klass.title,
     teacher: db.users[klass.owner]?.name || klass.owner,
     members: (klass.members || []).length,
     tasks: (klass.tasks || []).length,
+    packs: packs.size,
     mine: isTeacherOf(klass, key),
   };
 }
@@ -107,10 +155,11 @@ function classCard(klass, key) {
 function classView(klass, key) {
   const teacherView = isTeacherOf(klass, key);
   const works = classWorks(klass.code);
+  const tasks = (klass.tasks || []).map(normalizeTask);
   const myWorks = {};
-  for (const t of klass.tasks || []) {
+  for (const t of tasks) {
     const w = (works[key] || {})[t.id];
-    if (w) myWorks[t.id] = { code: w.source, ok: !!w.ok, at: w.at };
+    if (w) myWorks[t.id] = { code: w.source, ok: !!w.ok, at: w.at, points: w.ok ? t.points : 0 };
   }
   const students = teacherView
     ? [...klass.teachers, ...klass.members]
@@ -118,14 +167,19 @@ function classView(klass, key) {
       .map((n) => ({
         name: db.users[n]?.name || n,
         teacher: isTeacherOf(klass, n),
+        points: pointsOf(klass, works[n]),
         works: Object.fromEntries(
-          Object.entries(works[n] || {}).map(([id, w]) => [id, { ok: !!w.ok, at: w.at }]),
+          Object.entries(works[n] || {}).map(([id, w]) => {
+            const task = tasks.find((t) => t.id === id);
+            return [id, { ok: !!w.ok, at: w.at, points: w.ok && task ? task.points : 0 }];
+          }),
         ),
       }))
     : [];
   return {
     ok: true,
     isTeacher: teacherView,
+    version: VERSION,
     klass: {
       code: klass.code,
       title: klass.title,
@@ -133,10 +187,10 @@ function classView(klass, key) {
       teachers: klass.teachers.map((n) => db.users[n]?.name || n),
       members: klass.members.map((n) => db.users[n]?.name || n),
     },
-    tasks: (klass.tasks || []).map((t) => ({
-      id: t.id, title: t.title, desc: t.desc, kind: t.kind, starter: t.starter, expected: t.expected,
-    })),
+    tasks,
     myWorks,
+    myPoints: pointsOf(klass, works[key]),
+    totalPoints: tasks.reduce((s, t) => s + t.points, 0),
     students,
   };
 }
@@ -162,6 +216,7 @@ const srv = http.createServer((req, res) => {
     return json(200, {
       ok: true,
       service: 'kotick-education',
+      version: VERSION,
       storage: storage ? storage.kind : 'загрузка',
       users: Object.keys(db.users).length,
       classes: Object.keys(db.classes).length,
@@ -328,20 +383,53 @@ const srv = http.createServer((req, res) => {
         const klass = cls(data.code);
         if (!klass) return json(200, { ok: false, error: 'Класс не найден' });
         if (!isTeacherOf(klass, me.key)) return json(200, { ok: false, error: 'Только учитель может добавлять задания' });
-        if (klass.tasks.length >= 50) return json(200, { ok: false, error: 'В классе уже 50 заданий' });
-        const t = data.task || {};
-        const task = {
-          id: crypto.randomBytes(4).toString('hex'),
-          title: trim(t.title, 80).trim() || 'Задание',
-          desc: trim(t.desc, 2000),
-          kind: t.kind === 'build' ? 'build' : 'java',
-          starter: trim(t.starter, 4000),
-          expected: trim(t.expected, 500),
-          created: now(),
-        };
+        if (klass.tasks.length >= MAX_TASKS) return json(200, { ok: false, error: `В классе уже ${MAX_TASKS} заданий` });
+        const task = makeTask(data.task || {});
         klass.tasks.push(task);
         save();
         return json(200, { ok: true, task });
+      }
+
+      // ---- добавить сразу набор заданий (домашка одним запросом) ----
+      if (url === '/api/edu/task/addMany') {
+        if (needAuth()) return;
+        const klass = cls(data.code);
+        if (!klass) return json(200, { ok: false, error: 'Класс не найден' });
+        if (!isTeacherOf(klass, me.key)) return json(200, { ok: false, error: 'Только учитель может добавлять задания' });
+        const list = Array.isArray(data.tasks) ? data.tasks.slice(0, 40) : [];
+        if (!list.length) return json(200, { ok: false, error: 'Пустой набор заданий' });
+        if (klass.tasks.length + list.length > MAX_TASKS) return json(200, { ok: false, error: `В классе уже ${klass.tasks.length} заданий, максимум ${MAX_TASKS}` });
+        const added = list.map((t) => makeTask(t || {}));
+        klass.tasks.push(...added);
+        save();
+        return json(200, { ok: true, tasks: added });
+      }
+
+      // ---- изменить задание (срок, баллы, текст) ----
+      if (url === '/api/edu/task/update') {
+        if (needAuth()) return;
+        const klass = cls(data.code);
+        if (!klass || !isTeacherOf(klass, me.key)) return json(200, { ok: false, error: 'Нет доступа' });
+        const idx = klass.tasks.findIndex((t) => t.id === data.taskId);
+        if (idx < 0) return json(200, { ok: false, error: 'Задание не найдено' });
+        const cur = normalizeTask(klass.tasks[idx]);
+        const p = data.task || {};
+        const next = normalizeTask({
+          ...cur,
+          title: p.title != null ? trim(p.title, 80).trim() || cur.title : cur.title,
+          desc: p.desc != null ? trim(p.desc, 2000) : cur.desc,
+          kind: p.kind === 'build' || p.kind === 'java' ? p.kind : cur.kind,
+          starter: p.starter != null ? trim(p.starter, 4000) : cur.starter,
+          expected: p.expected != null ? trim(p.expected, 500) : cur.expected,
+          pack: p.pack != null ? trim(p.pack, 80).trim() : cur.pack,
+          dueAt: p.dueAt != null ? Number(p.dueAt) || 0 : cur.dueAt,
+          points: p.points != null ? Number(p.points) || cur.points : cur.points,
+          level: p.level != null ? Number(p.level) || cur.level : cur.level,
+          hint: p.hint != null ? trim(p.hint, 400) : cur.hint,
+        });
+        klass.tasks[idx] = next;
+        save();
+        return json(200, { ok: true, task: next });
       }
 
       if (url === '/api/edu/task/delete') {
@@ -365,7 +453,23 @@ const srv = http.createServer((req, res) => {
         const works = classWorks(klass.code);
         (works[me.key] ||= {})[task.id] = { source: trim(data.source, 20000), ok: !!data.ok, at: now() };
         save();
-        return json(200, { ok: true });
+        return json(200, { ok: true, points: data.ok ? normalizeTask(task).points : 0 });
+      }
+
+      // ---- учитель смотрит код ученика ----
+      if (url === '/api/edu/work/get') {
+        if (needAuth()) return;
+        const klass = cls(data.code);
+        if (!klass || !isTeacherOf(klass, me.key)) return json(200, { ok: false, error: 'Нет доступа' });
+        const task = klass.tasks.find((t) => t.id === data.taskId);
+        if (!task) return json(200, { ok: false, error: 'Задание не найдено' });
+        const studentKey = String(data.student || '').toLowerCase();
+        const w = (classWorks(klass.code)[studentKey] || {})[data.taskId];
+        if (!w) return json(200, { ok: false, error: 'Ученик ещё не сдавал это задание' });
+        return json(200, {
+          ok: true,
+          work: { source: w.source, ok: !!w.ok, at: w.at, student: db.users[studentKey]?.name || studentKey },
+        });
       }
 
       return json(404, { ok: false, error: 'unknown-method' });
@@ -377,6 +481,10 @@ const srv = http.createServer((req, res) => {
 });
 
 const rate = new Map();
+
+// Держим соединения открытыми: повторные запросы без нового рукопожатия — быстрее
+srv.keepAliveTimeout = 65000;
+srv.headersTimeout = 66000;
 
 async function start() {
   console.log('[edu] сервер запускается, порт ' + PORT);

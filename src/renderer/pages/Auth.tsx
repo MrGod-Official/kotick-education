@@ -18,8 +18,11 @@ export default function Auth({ onLogin }: { onLogin: (s: Session) => void }) {
     setBusy(true); setErr(null);
     try {
       if (mode === 'register') {
+        // Регистрация сразу возвращает токен — второй запрос на вход не нужен
         const r = await register(name.trim(), pass, role);
-        if (!r.ok) { setErr(r.error || 'Не удалось зарегистрироваться'); return; }
+        if (!r.ok || !r.token) { setErr(r.error || 'Не удалось зарегистрироваться'); return; }
+        onLogin({ name: r.name || name.trim(), token: r.token, role: (r.role as Session['role']) || role });
+        return;
       }
       const r = await login(name.trim(), pass);
       if (!r.ok || !r.token) {

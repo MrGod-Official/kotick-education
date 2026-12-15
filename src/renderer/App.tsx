@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { LogOut, Server, Cat } from 'lucide-react';
-import { initServer, loadSession, saveSession, serverUrl, type Session } from './api';
+import { initServer, loadSession, ping, saveSession, serverUrl, type Session } from './api';
 import Auth from './pages/Auth';
 import Classes from './pages/Classes';
 import Classroom from './pages/Classroom';
@@ -11,9 +11,24 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(() => loadSession());
   const [view, setView] = useState<View>({ page: 'classes' });
   const [ready, setReady] = useState(false);
+  const [serverUp, setServerUp] = useState<boolean | null>(null);
 
   useEffect(() => {
     void initServer().finally(() => setReady(true));
+  }, []);
+
+  // Держим сервер прогретым: бесплатный хостинг засыпает, и первый запрос ждёт до 30 секунд
+  useEffect(() => {
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = async () => {
+      const ok = await ping();
+      if (stop) return;
+      setServerUp(ok);
+      if (!ok) timer = setTimeout(() => void check(), 4000);
+    };
+    void check();
+    return () => { stop = true; if (timer) clearTimeout(timer); };
   }, []);
 
   const logout = () => {
@@ -35,8 +50,13 @@ export default function App() {
           </div>
         </div>
         <div className="ml-auto flex items-center gap-3 text-sm">
-          <span className="hidden md:inline-flex items-center gap-1 text-purple-300" title={serverUrl()}>
-            <Server size={14} /> сервер
+          <span
+            className="hidden md:inline-flex items-center gap-1.5 text-purple-300"
+            title={serverUrl() + (serverUp === false ? ' · бесплатный хостинг просыпается до 30 секунд' : '')}
+          >
+            <Server size={14} />
+            <span className={`w-2 h-2 rounded-full ${serverUp === true ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : serverUp === false ? 'bg-amber-400 animate-pulse' : 'bg-purple-400'}`} />
+            {serverUp === true ? 'сервер на связи' : serverUp === false ? 'сервер просыпается…' : 'подключаюсь…'}
           </span>
           {session && (
             <>

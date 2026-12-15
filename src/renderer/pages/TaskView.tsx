@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Play, Save, Download, CheckCircle2, XCircle, MonitorDown } from 'lucide-react';
+import { ArrowLeft, Play, Save, Download, CheckCircle2, XCircle, MonitorDown, Clock, Lightbulb } from 'lucide-react';
 import { saveWork, type Session, type Task, type WorkInfo } from '../api';
 import WorldPreview, { parseCommands, type Block } from '../components/WorldPreview';
 
 interface RunResult { ok: boolean; output?: string; error?: string; compile?: string; exit?: number | null; timedOut?: boolean }
 
-export default function TaskView({ session, code, task, saved, onClose }: {
-  session: Session; code: string; task: Task; saved: WorkInfo | null; onClose: () => void;
+const fmtDue = (ms: number) => new Date(ms).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+
+export default function TaskView({ session, code, task, saved, onClose, onSolved }: {
+  session: Session; code: string; task: Task; saved: WorkInfo | null; onClose: () => void; onSolved?: (taskId: string) => void;
 }) {
-  const [source, setSource] = useState(saved?.code || task.starter || '');
+  const draftKey = `edu:draft:${code}:${task.id}`;
+  const [source, setSource] = useState(() => {
+    try { return localStorage.getItem(draftKey) || saved?.code || task.starter || ''; } catch { return saved?.code || task.starter || ''; }
+  });
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<RunResult | null>(null);
   const [passed, setPassed] = useState(!!saved?.ok);
@@ -16,8 +21,15 @@ export default function TaskView({ session, code, task, saved, onClose }: {
   const [java, setJava] = useState<{ ok: boolean; version?: number; home?: string } | null>(null);
   const [javaProg, setJavaProg] = useState<{ percent: number; stage: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [showHint, setShowHint] = useState(false);
 
   useEffect(() => window.kotickEdu?.onJavaProgress((p) => setJavaProg(p)), []);
+
+  // Черновик кода хранится на этом компьютере: закрыл окно — при возврате всё на месте
+  useEffect(() => {
+    const t = setTimeout(() => { try { localStorage.setItem(draftKey, source); } catch { /* localStorage переполнен */ } }, 400);
+    return () => clearTimeout(t);
+  }, [source, draftKey]);
 
   const prepareJava = async () => {
     setNote(null);
@@ -29,8 +41,14 @@ export default function TaskView({ session, code, task, saved, onClose }: {
 
   useEffect(() => {
     window.kotickEdu?.java().then(setJava).catch(() => setJava({ ok: false }));
-    if (saved?.code) setSource(saved.code);
-  }, [task.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    let draft: string | null = null;
+    try { draft = localStorage.getItem(draftKey); } catch { /* нет доступа */ }
+    setSource(draft || saved?.code || task.starter || '');
+    setPassed(!!saved?.ok);
+    setResult(null);
+    setNote(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [task.id]);
 
   useEffect(() => {
     if (!result?.ok) return;
@@ -67,6 +85,7 @@ export default function TaskView({ session, code, task, saved, onClose }: {
       setPassed(good);
       if (good && !saved?.ok) {
         await saveWork(session, code, task.id, source, true);
+        onSolved?.(task.id);
         setNote('Задание засчитано — работа сохранена для учителя.');
       }
     } catch {
@@ -107,6 +126,19 @@ export default function TaskView({ session, code, task, saved, onClose }: {
         <div className="flex-1 min-w-[260px]">
           <h1 className="text-2xl font-extrabold text-purple-50">{task.title}</h1>
           <p className="text-sm text-purple-300 mt-1">{task.desc}</p>
+          <div className="flex flex-wrap items-center gap-2 mt-2 text-xs">
+            {task.pack && <span className="px-2 py-0.5 rounded-lg bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-200 font-bold">{task.pack}</span>}
+            {task.dueAt ? <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold ${task.dueAt < Date.now() ? 'text-red-300 border-red-500/40 bg-red-500/10' : 'text-amber-200 border-amber-400/40 bg-amber-400/10'}`}><Clock size={12} /> до {fmtDue(task.dueAt)}</span> : null}
+            <span className="px-2 py-0.5 rounded-lg bg-purple-500/15 border border-purple-500/30 text-purple-200 font-bold">+{task.points ?? 10} баллов</span>
+            {task.hint && (
+              <button onClick={() => setShowHint((v) => !v)} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-amber-400/40 bg-amber-400/10 text-amber-200 font-bold hover:bg-amber-400/20">
+                <Lightbulb size={12} /> {showHint ? 'Скрыть подсказку' : 'Подсказка'}
+              </button>
+            )}
+          </div>
+          {showHint && task.hint && (
+            <div className="mt-2 text-sm rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-amber-100">💡 {task.hint}</div>
+          )}
         </div>
         <div className={`px-3 py-2 rounded-xl text-sm font-bold border ${passed ? 'text-green-300 border-green-500/40 bg-green-500/10' : 'text-purple-300 border-line bg-night3'}`}>
           {passed ? 'Засчитано' : 'Не сдано'}

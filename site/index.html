@@ -54,9 +54,9 @@
 
   <div class="hero">
     <div>
-      <div class="badge"><i></i> v0.3.0 · Java скачивается сама</div>
+      <div class="badge"><i></i> v0.4.0 · наборы домашки, сроки, баллы и быстрый запуск</div>
       <h1>Учимся программировать <span>внутри Minecraft</span></h1>
-      <p class="lead">Учитель создаёт класс и даёт код — ученики входят со своим аккаунтом Education, пишут Java-код, запускают его и сдают задания. Классы, участники и работы хранятся на отдельном сервере Education.</p>
+      <p class="lead">Учитель создаёт класс и даёт код — ученики входят со своим аккаунтом Education, пишут Java-код, запускают его и сдают задания. Готовые наборы домашки добавляются одним нажатием: 6 наборов, 26 заданий, сроки сдачи и баллы. Классы и работы хранятся на отдельном сервере Education.</p>
       <div class="cta">
         <a class="btn btn-main" href="https://github.com/MrGod-Official/kotick-education/releases/latest/download/Kotick-Education-Setup.exe">⬇️ Скачать для Windows</a>
         <a class="btn btn-ghost" href="https://github.com/MrGod-Official/kotick-education">Исходный код</a>
@@ -68,8 +68,8 @@
       <div class="card" style="padding:14px 16px">
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><b>7Б информатика</b><span style="margin-left:auto;font-family:monospace;color:#e879f9">K5375</span></div>
         <div class="row"><span class="dot">1</span> Привет, Minecraft! <span class="ok">сдано</span></div>
-        <div class="row"><span class="dot">2</span> Фундамент 4×4 <span class="ok">сдано</span></div>
-        <div class="row"><span class="dot">3</span> Метод и переменные <span style="margin-left:auto;color:#c4b5fd;font-size:.8rem">решается</span></div>
+        <div class="row"><span class="dot">2</span> Шкала опыта <span class="ok">сдано</span></div>
+        <div class="row"><span class="dot">3</span> Лестница из досок <span style="margin-left:auto;color:#c4b5fd;font-size:.8rem">до 22 декабря · +15 баллов</span></div>
       </div>
       <div class="code">public class Main {
   public static void main(String[] args) {
@@ -85,7 +85,7 @@
     <h2>Как это работает</h2>
     <div class="grid">
       <div class="step"><div class="num">1</div><b>Учитель создаёт класс</b><span>Получает код из пяти символов и передаёт его ученикам.</span></div>
-      <div class="step"><div class="num">2</div><b>Ученик пишет код</b><span>Редактор Java прямо в приложении: запуск, ошибки компиляции, вывод программы.</span></div>
+      <div class="step"><div class="num">2</div><b>Ученик пишет код</b><span>Редактор Java прямо в приложении: запуск, ошибки компиляции, подсказки и черновик, который не пропадает.</span></div>
       <div class="step"><div class="num">3</div><b>Программа строит в Minecraft</b><span>Команды setblock проверяются, показывается превью площадки и экспорт в .mcfunction.</span></div>
     </div>
   </section>
@@ -93,9 +93,12 @@
   <section>
     <h2>Что внутри</h2>
     <div class="grid">
+      <div class="card"><h3>Домашка в один клик</h3><p>6 готовых наборов на 18 заданий и ещё 8 отдельных заданий: основы Java, циклы, методы, стройка, массивы и формулы Minecraft. Срок сдачи — 3, 7 или 14 дней, у заданий есть уровни и баллы.</p></div>
+      <div class="card"><h3>Прогресс и проверка</h3><p>Учитель видит, кто какие задания сдал, сколько набрал баллов, и по клику открывает код любого ученика.</p></div>
+      <div class="card"><h3>Работает быстрее</h3><p>Классы открываются из кэша мгновенно, компиляция Java запоминается между запусками, сервер прогревается при входе, черновик кода хранится на компьютере.</p></div>
       <div class="card"><h3>Java без настройки</h3><p>Находит установленный JDK, а если его нет — скачивает Java 21 сам (около 196 МБ), компилирует и запускает программу.</p></div>
-      <div class="card"><h3>Прогресс класса</h3><p>Учитель видит, кто какие задания сдал; работы хранятся на сервере Education.</p></div>
-      <div class="card"><h3>Задания в один клик</h3><p>Готовые шаблоны: вывод строки, фундамент 4×4, башня, методы и переменные.</p></div>
+      <div class="card"><h3>Свои задания</h3><p>Кроме готовых шаблонов учитель может добавить собственное задание: вывод программы или постройку командами setblock.</p></div>
+      <div class="card"><h3>Сервер Education</h3><p>Аккаунты учителей и учеников, классы, задания и работы хранятся на отдельном сервере Education в PostgreSQL.</p></div>
     </div>
   </section>
 
