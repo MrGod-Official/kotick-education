@@ -1,6 +1,6 @@
 # Kotick Launcher Education
 
-Сайт: https://kotick-education.onrender.com · Установщик: https://github.com/MrGod-Official/kotick-education/releases/latest/download/Kotick-Education-Setup.exe
+Сайт: https://kotick-education.duckdns.org (зеркало: https://kotick-education.onrender.com) · Установщик: https://github.com/MrGod-Official/kotick-education/releases/latest/download/Kotick-Education-Setup.exe
 
 Образовательная версия лаунчера: классы, задания и программирование Minecraft на Java.
 
