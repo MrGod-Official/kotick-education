@@ -106,6 +106,7 @@ export default function Auth({ onLogin }: { onLogin: (s: Session) => void }) {
             <button onClick={() => { setServerUrl(server); window.location.reload(); }} className="px-3 py-2 rounded-xl bg-purple-600/70 text-sm font-bold">OK</button>
           </div>
         )}
+        <p className="mt-5 text-center text-xs font-bold text-purple-400">Создатель: God 3D</p>
       </div>
     </div>
   );

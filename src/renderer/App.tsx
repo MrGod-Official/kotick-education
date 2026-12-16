@@ -46,7 +46,7 @@ export default function App() {
           </div>
           <div>
             <div className="font-extrabold text-purple-50 leading-tight">Kotick Launcher Education</div>
-            <div className="text-xs text-purple-300">Классы и программирование Minecraft на Java</div>
+            <div className="text-xs text-purple-300">Классы и программирование Minecraft на Java · Создатель: God 3D</div>
           </div>
         </div>
         <div className="ml-auto flex items-center gap-3 text-sm">

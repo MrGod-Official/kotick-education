@@ -1,5 +1,7 @@
 # Kotick Launcher Education
 
+Создатель: God 3D
+
 Сайт: https://kotick-education.duckdns.org (зеркало: https://kotick-education.onrender.com) · Установщик: https://github.com/MrGod-Official/kotick-education/releases/latest/download/Kotick-Education-Setup.exe
 
 Образовательная версия лаунчера: классы, задания и программирование Minecraft на Java.
